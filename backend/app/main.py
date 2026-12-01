@@ -7,7 +7,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import auth
+from app.routers import (
+    audit,
+    auth,
+    documents,
+    emergency,
+    guidance,
+    home,
+    labs,
+    public,
+    push,
+    records,
+    reminders,
+    sharing,
+)
+from app.routers import settings as settings_router
 from app.security import RedactingFilter
 
 MAX_JSON_BODY_BYTES = 1_048_576  # 1 MB
@@ -114,6 +128,18 @@ def create_app() -> FastAPI:
         return response
 
     application.include_router(auth.router, prefix="/api")
+    application.include_router(settings_router.router, prefix="/api")
+    application.include_router(push.router, prefix="/api")
+    application.include_router(documents.router, prefix="/api")
+    application.include_router(records.router, prefix="/api")
+    application.include_router(labs.router, prefix="/api")
+    application.include_router(home.router, prefix="/api")
+    application.include_router(reminders.router, prefix="/api")
+    application.include_router(guidance.router, prefix="/api")
+    application.include_router(emergency.router, prefix="/api")
+    application.include_router(public.router, prefix="/api")
+    application.include_router(sharing.router, prefix="/api")
+    application.include_router(audit.router, prefix="/api")
 
     @application.get("/health", tags=["health"])
     @application.get("/api/health", tags=["health"])
