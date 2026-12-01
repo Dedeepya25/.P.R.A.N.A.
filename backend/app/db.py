@@ -1,0 +1,44 @@
+"""Synchronous SQLAlchemy 2.0 database engine, session factory, and Base."""
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from app.config import get_settings
+
+
+def utc_now() -> datetime:
+    """Return current UTC datetime with timezone info."""
+    return datetime.now(timezone.utc)
+
+
+def new_uuid() -> str:
+    """Generate a 36-character UUID4 string."""
+    return str(uuid.uuid4())
+
+
+class Base(DeclarativeBase):
+    """Declarative base for all PRANA SQLAlchemy models."""
+
+
+settings = get_settings()
+connect_args = (
+    {"check_same_thread": False}
+    if settings.DATABASE_URL.startswith("sqlite")
+    else {}
+)
+
+engine = create_engine(
+    settings.DATABASE_URL,
+    connect_args=connect_args,
+    future=True,
+)
+
+SessionLocal = sessionmaker(
+    bind=engine,
+    autocommit=False,
+    autoflush=False,
+    expire_on_commit=False,
+)
