@@ -112,27 +112,34 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _get_fernet() -> Fernet:
+def get_fernet() -> Fernet:
     """Return a Fernet instance from FILE_ENCRYPTION_KEY (with dev-only fallback)."""
     settings = get_settings()
-    key = settings.FILE_ENCRYPTION_KEY.strip()
-    if not key:
-        if settings.ENVIRONMENT.lower() == "production":
-            raise RuntimeError("FILE_ENCRYPTION_KEY must be set in production")
-        digest = hashlib.sha256(settings.JWT_SECRET.encode("utf-8")).digest()
-        key = base64.urlsafe_b64encode(digest).decode("ascii")
+    key = (settings.FILE_ENCRYPTION_KEY or "").strip()
+    if key:
+        try:
+            return Fernet(key.encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            if settings.ENVIRONMENT.lower() == "production":
+                raise RuntimeError("Invalid FILE_ENCRYPTION_KEY in production") from exc
+
+    if settings.ENVIRONMENT.lower() == "production":
+        raise RuntimeError("FILE_ENCRYPTION_KEY must be set in production")
+
+    digest = hashlib.sha256(settings.JWT_SECRET.encode("utf-8")).digest()
+    key = base64.urlsafe_b64encode(digest).decode("ascii")
     return Fernet(key.encode("utf-8"))
 
 
 def encrypt_token(raw_token: str) -> str:
     """Fernet-encrypt a raw token for owner-only re-download."""
-    return _get_fernet().encrypt(raw_token.encode("utf-8")).decode("ascii")
+    return get_fernet().encrypt(raw_token.encode("utf-8")).decode("ascii")
 
 
 def decrypt_token(token_encrypted: str) -> str:
     """Decrypt a Fernet-encrypted token."""
     try:
-        return _get_fernet().decrypt(token_encrypted.encode("utf-8")).decode("utf-8")
+        return get_fernet().decrypt(token_encrypted.encode("utf-8")).decode("utf-8")
     except InvalidToken as exc:
         raise ValueError("Unable to decrypt stored token") from exc
 
