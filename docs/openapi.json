@@ -4425,12 +4425,29 @@
             "title": "Text"
           },
           "confidence": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Confidence"
           },
           "flagged": {
             "type": "boolean",
             "title": "Flagged"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "extracted",
+              "needs_review",
+              "not_specified"
+            ],
+            "title": "Status",
+            "default": "extracted"
           },
           "suggestion": {
             "anyOf": [

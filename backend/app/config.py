@@ -85,6 +85,14 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return cached application settings."""
     settings = Settings()
+    encryption_key = settings.FILE_ENCRYPTION_KEY.strip()
+    if not encryption_key:
+        raise ValueError("FILE_ENCRYPTION_KEY must be set")
+    try:
+        Fernet(encryption_key.encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise ValueError("FILE_ENCRYPTION_KEY must be a valid Fernet key") from exc
+
     if settings.ENVIRONMENT.lower() == "production":
         if (
             settings.JWT_SECRET == DEFAULT_DEV_JWT_SECRET
@@ -92,12 +100,6 @@ def get_settings() -> Settings:
             or "placeholder" in settings.JWT_SECRET.lower()
         ):
             raise ValueError("JWT_SECRET must be set explicitly in production")
-        if not settings.FILE_ENCRYPTION_KEY:
-            raise ValueError("FILE_ENCRYPTION_KEY must be set in production")
-        try:
-            Fernet(settings.FILE_ENCRYPTION_KEY.encode("utf-8"))
-        except (ValueError, TypeError) as exc:
-            raise ValueError("FILE_ENCRYPTION_KEY must be a valid Fernet key") from exc
         if not settings.DATABASE_URL or settings.DATABASE_URL.startswith("sqlite"):
             raise ValueError("Production DATABASE_URL must use PostgreSQL")
         frontend = urlparse(settings.FRONTEND_ORIGIN)

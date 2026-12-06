@@ -20,7 +20,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, Request, status
 
-from app.config import get_settings
+from app.config import DEFAULT_DEV_JWT_SECRET, get_settings
 
 # Explicit Argon2id hasher per spec 03_DATA_AND_AUTH.md
 _password_hasher = PasswordHasher(type=Type.ID)
@@ -113,22 +113,37 @@ def hash_token(token: str) -> str:
 
 
 def get_fernet() -> Fernet:
-    """Return a Fernet instance from FILE_ENCRYPTION_KEY (with dev-only fallback)."""
+    """Return a Fernet instance using the explicitly configured file-encryption key."""
     settings = get_settings()
     key = (settings.FILE_ENCRYPTION_KEY or "").strip()
-    if key:
+    if not key:
+        raise RuntimeError("FILE_ENCRYPTION_KEY must be set")
+    try:
+        return Fernet(key.encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("FILE_ENCRYPTION_KEY must be a valid Fernet key") from exc
+
+
+def decrypt_encrypted_bytes(encrypted: bytes) -> bytes:
+    """Decrypt with the configured key, allowing legacy-key reads only in development."""
+    try:
+        return get_fernet().decrypt(encrypted)
+    except InvalidToken as configured_key_error:
+        if get_settings().ENVIRONMENT.lower() not in {"development", "testing"}:
+            raise
+
+        legacy_digest = hashlib.sha256(DEFAULT_DEV_JWT_SECRET.encode("utf-8")).digest()
+        legacy_key = base64.urlsafe_b64encode(legacy_digest)
         try:
-            return Fernet(key.encode("utf-8"))
-        except (ValueError, TypeError) as exc:
-            if settings.ENVIRONMENT.lower() == "production":
-                raise RuntimeError("Invalid FILE_ENCRYPTION_KEY in production") from exc
+            decrypted = Fernet(legacy_key).decrypt(encrypted)
+        except InvalidToken:
+            raise configured_key_error
 
-    if settings.ENVIRONMENT.lower() == "production":
-        raise RuntimeError("FILE_ENCRYPTION_KEY must be set in production")
-
-    digest = hashlib.sha256(settings.JWT_SECRET.encode("utf-8")).digest()
-    key = base64.urlsafe_b64encode(digest).decode("ascii")
-    return Fernet(key.encode("utf-8"))
+        logging.getLogger(__name__).warning(
+            "Read encrypted data using the legacy development key; re-encrypt it with "
+            "FILE_ENCRYPTION_KEY when possible"
+        )
+        return decrypted
 
 
 def encrypt_token(raw_token: str) -> str:
@@ -139,7 +154,7 @@ def encrypt_token(raw_token: str) -> str:
 def decrypt_token(token_encrypted: str) -> str:
     """Decrypt a Fernet-encrypted token."""
     try:
-        return get_fernet().decrypt(token_encrypted.encode("utf-8")).decode("utf-8")
+        return decrypt_encrypted_bytes(token_encrypted.encode("utf-8")).decode("utf-8")
     except InvalidToken as exc:
         raise ValueError("Unable to decrypt stored token") from exc
 

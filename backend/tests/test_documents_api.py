@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -180,6 +181,7 @@ def test_end_to_end_printed_upload_review_confirm_original_and_delete(
     assert djson["doc_type"] == "prescription"
     assert len(djson["items"]) >= 1
     assert djson["items"][0]["fields"]["drug_name"]["value"] == "Metformin"
+    assert djson["items"][0]["fields"]["frequency"]["status"] == "extracted"
 
     # Original file endpoint decrypts PNG with Cache-Control: no-store
     file_res = client.get(f"/api/documents/{doc_id}/file", headers=headers1)
@@ -189,10 +191,18 @@ def test_end_to_end_printed_upload_review_confirm_original_and_delete(
     assert file_res.content.startswith(b"\x89PNG")
 
     # Confirm reviewed record -> creates confirmed records + reminder_defaults
+    confirm_payload = djson
+    for optional_field in ("duration", "timing"):
+        confirm_payload["items"][0]["fields"][optional_field].update(
+            value="",
+            confidence=None,
+            flagged=False,
+            status="not_specified",
+        )
     confirm_res = client.put(
         f"/api/documents/{doc_id}/confirm",
         headers=headers1,
-        json=djson,
+        json=confirm_payload,
     )
     assert confirm_res.status_code == 200
     cjson = confirm_res.json()
@@ -251,6 +261,62 @@ def test_end_to_end_printed_upload_review_confirm_original_and_delete(
     with SessionMaker() as db:
         assert db.scalar(select(Record).where(Record.document_id == doc_id)) is None
         assert db.scalar(select(ReminderPlan).where(ReminderPlan.user_id == user1_id)) is None
+
+
+def test_background_document_failure_logs_safe_diagnostics(
+    api_client: tuple[TestClient, sessionmaker[Session]],
+    tmp_path: Path,
+    monkeypatch,
+    caplog,
+) -> None:
+    monkeypatch.setattr(documents_storage, "UPLOADS_ROOT", tmp_path / "uploads")
+    client, SessionMaker = api_client
+    _, headers = _register_and_login(
+        client,
+        email="worker-failure@example.com",
+        full_name="Sensitive Patient",
+    )
+    document_filename = "private-patient-record.pdf"
+    sensitive_exception = "Sensitive Patient; OCR text; credential=private-token"
+
+    with patch(
+        "app.services.documents_service.run_ocr_pipeline",
+        side_effect=RuntimeError(sensitive_exception),
+    ), caplog.at_level(logging.ERROR, logger="app.services.documents_service"):
+        upload = client.post(
+            "/api/documents",
+            headers=headers,
+            files={
+                "file": (document_filename, _make_lab_pdf_bytes(), "application/pdf")
+            },
+            data={
+                "doc_type": "auto",
+                "handwritten": "false",
+                "handwriting_consent": "false",
+            },
+        )
+
+    assert upload.status_code == 202
+    document_id = upload.json()["id"]
+    with SessionMaker() as db:
+        document = db.scalar(select(Document).where(Document.id == document_id))
+        assert document is not None
+        assert document.status == "failed"
+        assert document.failure_reason == "We couldn't read this document. Try manual entry."
+
+    detail = client.get(f"/api/documents/{document_id}", headers=headers)
+    assert detail.status_code == 200
+    assert "We couldn't read this document. Try manual entry." in detail.json()["warnings"]
+
+    diagnostic_log = caplog.text
+    assert document_id in diagnostic_log
+    assert "RuntimeError" in diagnostic_log
+    assert "Traceback (most recent call last):" in diagnostic_log
+    assert "process_document_background" in diagnostic_log
+    assert document_filename not in diagnostic_log
+    assert "Sensitive Patient" not in diagnostic_log
+    assert "OCR text" not in diagnostic_log
+    assert "private-token" not in diagnostic_log
 
 
 def test_lab_pdf_confirm_and_manual_entry_and_handwriting_rules_16_17_18(

@@ -3,6 +3,7 @@
 import os
 
 os.environ["ENVIRONMENT"] = "testing"
+os.environ["FILE_ENCRYPTION_KEY"] = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
 
 from collections.abc import Generator
 

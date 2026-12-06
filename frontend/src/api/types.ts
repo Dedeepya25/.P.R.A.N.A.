@@ -93,8 +93,9 @@ export interface ExtractedField {
   value: string;
   raw?: string;
   text?: string;
-  confidence: number;
+  confidence: number | null;
   flagged: boolean;
+  status?: 'extracted' | 'needs_review' | 'not_specified';
   suggestion?: string;
   box?: BoundingBox;
 }

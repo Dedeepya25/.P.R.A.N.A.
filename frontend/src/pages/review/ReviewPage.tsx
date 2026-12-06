@@ -13,7 +13,9 @@ import {
 import type {
   DocumentDetail,
   ExtractedField,
+  LabReviewItem,
   LabFlag,
+  PrescriptionReviewItem,
   ReminderPlanInput,
 } from '../../api/types';
 import { api, ApiError, fetchAuthenticatedBlobUrl } from '../../api/client';
@@ -31,6 +33,56 @@ const FREQUENCY_PRESETS = [
   { code: 'SOS', label: 'As needed (SOS)' },
 ];
 
+function makeBlankField(required = false): ExtractedField {
+  return {
+    value: '',
+    confidence: null,
+    flagged: required,
+    status: required ? 'needs_review' : 'not_specified',
+  };
+}
+
+function makeBlankPrescriptionItem(): PrescriptionReviewItem {
+  return {
+    item_id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    kind: 'prescription_item',
+    fields: {
+      drug_name: makeBlankField(true),
+      strength: makeBlankField(true),
+      frequency: makeBlankField(),
+      duration: makeBlankField(),
+      timing: makeBlankField(),
+    },
+  };
+}
+
+function makeBlankLabItem(): LabReviewItem {
+  return {
+    item_id: `manual-lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    test_name: makeBlankField(true),
+    value: makeBlankField(true),
+    unit: makeBlankField(),
+    ref_range: makeBlankField(),
+    flag: 'unknown',
+  };
+}
+
+function makeEditedHeaderField(
+  value: string,
+  previous: ExtractedField | undefined,
+  handwritten: boolean
+): ExtractedField {
+  const hasValue = Boolean(value.trim());
+  const flagged = handwritten && hasValue;
+  return {
+    ...(previous ?? {}),
+    value,
+    confidence: hasValue ? previous?.confidence ?? (handwritten ? null : 1) : null,
+    flagged,
+    status: flagged ? 'needs_review' : hasValue ? 'extracted' : 'not_specified',
+  };
+}
+
 function FieldConfidenceLabel({
   label,
   field,
@@ -42,7 +94,10 @@ function FieldConfidenceLabel({
   required?: boolean;
   manualMode?: boolean;
 }) {
-  const pct = Math.round((field.confidence || 0) * 100);
+  const isNotSpecified =
+    field.status === 'not_specified' ||
+    (!field.value.trim() && field.confidence == null && !field.flagged);
+  const pct = field.confidence == null ? null : Math.round(field.confidence * 100);
   return (
     <div className="flex items-center justify-between gap-2 mb-1">
       <span className="text-[12px] font-medium text-text">
@@ -50,11 +105,15 @@ function FieldConfidenceLabel({
       </span>
       {manualMode ? null : field.flagged ? (
         <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft text-warning border border-amber-200 px-2 py-0.5 text-[11px] font-semibold">
-          <AlertTriangle className="w-3 h-3" /> Check this ({pct}%)
+          <AlertTriangle className="w-3 h-3" /> Check this ({pct == null ? 'N/A' : `${pct}%`})
+        </span>
+      ) : isNotSpecified ? (
+        <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+          <span className="w-2 h-2 rounded-full bg-muted" /> Not specified
         </span>
       ) : (
         <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-          <span className="w-2 h-2 rounded-full bg-success" /> {pct}%
+          <span className="w-2 h-2 rounded-full bg-success" /> {pct == null ? 'N/A' : `${pct}%`}
         </span>
       )}
     </div>
@@ -185,6 +244,8 @@ export function ReviewPage() {
       items: doc.items.map((item) => {
         if (item.item_id !== itemId) return item;
         const current = item.fields[key];
+        const hasValue = Boolean(value.trim());
+        const flagged = markChecked && !isHandwritten ? false : current.flagged;
         return {
           ...item,
           fields: {
@@ -192,7 +253,9 @@ export function ReviewPage() {
             [key]: {
               ...current,
               value,
-              flagged: isHandwritten ? true : markChecked ? false : current.flagged,
+              confidence: hasValue ? current.confidence : null,
+              flagged,
+              status: flagged ? 'needs_review' : hasValue ? 'extracted' : 'not_specified',
               suggestion: markChecked ? undefined : current.suggestion,
             },
           },
@@ -209,18 +272,21 @@ export function ReviewPage() {
     if (!doc) return;
     setDoc({
       ...doc,
-      lab_items: doc.lab_items.map((li) =>
-        li.item_id === itemId
-          ? {
-              ...li,
-              [key]: {
-                ...li[key],
-                value,
-                flagged: isHandwritten ? true : false,
-              },
-            }
-          : li
-      ),
+      lab_items: doc.lab_items.map((li) => {
+        if (li.item_id !== itemId) return li;
+        const hasValue = Boolean(value.trim());
+        const flagged = li[key].flagged;
+        return {
+          ...li,
+          [key]: {
+            ...li[key],
+            value,
+            confidence: hasValue ? li[key].confidence : null,
+            flagged,
+            status: flagged ? 'needs_review' : hasValue ? 'extracted' : 'not_specified',
+          },
+        };
+      }),
     });
   };
 
@@ -229,35 +295,12 @@ export function ReviewPage() {
     if (doc.doc_type === 'lab_report') {
       setDoc({
         ...doc,
-        lab_items: [
-          ...doc.lab_items,
-          {
-            item_id: `manual-${Date.now()}`,
-            test_name: { value: '', confidence: 1, flagged: isHandwritten },
-            value: { value: '', confidence: 1, flagged: isHandwritten },
-            unit: { value: '', confidence: 1, flagged: isHandwritten },
-            ref_range: { value: '', confidence: 1, flagged: isHandwritten },
-            flag: 'normal',
-          },
-        ],
+        lab_items: [...doc.lab_items, makeBlankLabItem()],
       });
     } else {
       setDoc({
         ...doc,
-        items: [
-          ...doc.items,
-          {
-            item_id: `manual-${Date.now()}`,
-            kind: 'prescription_item',
-            fields: {
-              drug_name: { value: '', confidence: 1, flagged: isHandwritten },
-              strength: { value: '', confidence: 1, flagged: isHandwritten },
-              frequency: { value: '1-0-1', confidence: 1, flagged: isHandwritten },
-              duration: { value: '30 days', confidence: 1, flagged: isHandwritten },
-              timing: { value: 'After food', confidence: 1, flagged: isHandwritten },
-            },
-          },
-        ],
+        items: [...doc.items, makeBlankPrescriptionItem()],
       });
     }
   };
@@ -265,6 +308,11 @@ export function ReviewPage() {
   const switchToManual = async () => {
     if (!id) return;
     const skeleton = await api.manualDocument(id);
+    const targetType = skeleton.doc_type === 'lab_report' ? 'lab_report' : 'prescription';
+    if (targetType === 'prescription' && skeleton.items.length === 0) {
+      skeleton.items = [makeBlankPrescriptionItem()];
+    }
+    skeleton.doc_type = targetType;
     setDoc(skeleton);
   };
 
@@ -428,11 +476,11 @@ export function ReviewPage() {
                     ...doc,
                     header: {
                       ...doc.header,
-                      record_date: {
-                        ...doc.header.record_date,
-                        value: e.target.value,
-                        flagged: isHandwritten,
-                      },
+                      record_date: makeEditedHeaderField(
+                        e.target.value,
+                        doc.header.record_date,
+                        isHandwritten
+                      ),
                     },
                   })
                 }
@@ -447,7 +495,11 @@ export function ReviewPage() {
                         ...doc,
                         header: {
                           ...doc.header,
-                          report_name: { value: e.target.value, confidence: 1, flagged: isHandwritten },
+                          report_name: makeEditedHeaderField(
+                            e.target.value,
+                            doc.header.report_name,
+                            isHandwritten
+                          ),
                         },
                       })
                     }
@@ -460,7 +512,11 @@ export function ReviewPage() {
                         ...doc,
                         header: {
                           ...doc.header,
-                          lab_name: { value: e.target.value, confidence: 1, flagged: isHandwritten },
+                          lab_name: makeEditedHeaderField(
+                            e.target.value,
+                            doc.header.lab_name,
+                            isHandwritten
+                          ),
                         },
                       })
                     }
@@ -476,7 +532,11 @@ export function ReviewPage() {
                         ...doc,
                         header: {
                           ...doc.header,
-                          doctor_name: { value: e.target.value, confidence: 1, flagged: isHandwritten },
+                          doctor_name: makeEditedHeaderField(
+                            e.target.value,
+                            doc.header.doctor_name,
+                            isHandwritten
+                          ),
                         },
                       })
                     }
@@ -489,7 +549,11 @@ export function ReviewPage() {
                         ...doc,
                         header: {
                           ...doc.header,
-                          clinic_name: { value: e.target.value, confidence: 1, flagged: isHandwritten },
+                          clinic_name: makeEditedHeaderField(
+                            e.target.value,
+                            doc.header.clinic_name,
+                            isHandwritten
+                          ),
                         },
                       })
                     }
@@ -558,7 +622,9 @@ export function ReviewPage() {
                         className={`w-full rounded-lg border px-3 py-2 text-[14px] min-h-[42px] ${
                           item.fields.drug_name.flagged
                             ? 'bg-warning-soft border-amber-400'
-                            : 'bg-surface border-border'
+                            : item.fields.drug_name.status === 'not_specified'
+                              ? 'bg-bg border-border'
+                              : 'bg-surface border-border'
                         }`}
                       />
                       {drugMatches.length > 0 && (
@@ -643,7 +709,9 @@ export function ReviewPage() {
                               className={`w-full rounded-lg border px-3 py-2 text-[14px] min-h-[42px] ${
                                 f.flagged
                                   ? 'bg-warning-soft border-amber-400'
-                                  : 'bg-surface border-border'
+                                  : f.status === 'not_specified'
+                                    ? 'bg-bg border-border'
+                                    : 'bg-surface border-border'
                               }`}
                             />
                             {key === 'frequency' && (

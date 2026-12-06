@@ -13,7 +13,7 @@ from fastapi import HTTPException, status
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import BACKEND_DIR
-from app.security import get_fernet
+from app.security import decrypt_encrypted_bytes, get_fernet
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 UPLOADS_ROOT = BACKEND_DIR / "data" / "uploads"
@@ -137,7 +137,7 @@ def read_decrypted_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
     try:
-        return get_fernet().decrypt(abs_path.read_bytes())
+        return decrypt_encrypted_bytes(abs_path.read_bytes())
     except InvalidToken as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

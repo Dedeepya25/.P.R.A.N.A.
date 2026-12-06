@@ -59,6 +59,8 @@ export function EmergencyPage() {
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [qr, setQr] = useState<EmergencyQrInfo | null>(null);
   const [suggestions, setSuggestions] = useState<EmergencySuggestion[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [qrError, setQrError] = useState(false);
 
   // Local form controls
   const [condDraft, setCondDraft] = useState('');
@@ -79,22 +81,35 @@ export function EmergencyPage() {
 
   const loadAll = useCallback(async () => {
     setLoading(true);
-    try {
-      const [p, g, c, q, s] = await Promise.all([
+    const [profileResult, guidanceResult, contactsResult, qrResult, suggestionsResult] =
+      await Promise.allSettled([
         api.getEmergencyProfile(),
         api.listGuidanceConditions(),
         api.listEmergencyContacts(),
         api.getEmergencyQr(),
         api.listEmergencySuggestions(),
       ]);
-      setProfile(p);
-      setGuidanceMeta(g);
-      setContacts(c);
-      setQr(q);
-      setSuggestions(s);
-    } finally {
-      setLoading(false);
+
+    const failures: string[] = [];
+    if (profileResult.status === 'fulfilled') setProfile(profileResult.value);
+    else failures.push('profile');
+    if (guidanceResult.status === 'fulfilled') setGuidanceMeta(guidanceResult.value);
+    else failures.push('guidance');
+    if (contactsResult.status === 'fulfilled') setContacts(contactsResult.value);
+    else failures.push('contacts');
+    if (qrResult.status === 'fulfilled') {
+      setQr(qrResult.value);
+      setQrError(false);
+    } else {
+      setQr(null);
+      setQrError(true);
+      failures.push('QR');
     }
+    if (suggestionsResult.status === 'fulfilled') setSuggestions(suggestionsResult.value);
+    else failures.push('suggestions');
+
+    setLoadError(failures.length > 0);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -229,7 +244,7 @@ export function EmergencyPage() {
     loadAll();
   };
 
-  if (loading || !profile || !qr) {
+  if (loading) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-12 w-64" />
@@ -241,10 +256,29 @@ export function EmergencyPage() {
     );
   }
 
+  if (!profile) {
+    return (
+      <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-5 text-[14px] text-text">
+        <p>Emergency profile could not be loaded.</p>
+        <Button className="mt-3" variant="secondary" onClick={loadAll}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
   const guidedConditions = profile.conditions.filter((c) => c.guidance_key);
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-warning-soft/40 p-4 text-[14px] text-text">
+          <span>Some Emergency information could not be loaded. Your available sections remain accessible.</span>
+          <Button size="sm" variant="secondary" onClick={loadAll}>
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-bold tracking-tight text-text">Emergency QR</h1>
@@ -578,7 +612,14 @@ export function EmergencyPage() {
               <p className="text-[14px] text-muted">
                 Your QR holds only a random token URL. Rotating it invalidates any previously printed or shared QR immediately.
               </p>
-              {!qr.active ? (
+              {qrError || !qr ? (
+                <div role="alert" className="space-y-3">
+                  <p className="text-[14px] text-danger">Emergency QR could not be loaded.</p>
+                  <Button variant="secondary" onClick={loadAll}>
+                    Retry
+                  </Button>
+                </div>
+              ) : !qr.active ? (
                 <Button onClick={handleGenerateQr}>Generate Emergency QR</Button>
               ) : (
                 <div className="space-y-4">
@@ -620,19 +661,29 @@ export function EmergencyPage() {
 
         {/* Right persistent QR card */}
         <div className="lg:col-span-4">
-          <QRCard
-            url={qr.url}
-            qrPngBase64={qr.qr_png_base64}
-            active={qr.active}
-            lastScannedAt={qr.last_scanned_at}
-            scanCount={qr.scan_count}
-            patientLabel={user?.full_name || 'Patient'}
-            bloodGroup={profile.blood_group}
-            onDownload={() => {
-              api.downloadEmergencyQrAudit().catch(() => {});
-            }}
-            onPrintCard={() => setPrintCardOpen(true)}
-          />
+          {qrError || !qr ? (
+            <Card className="p-5 space-y-3" role="alert">
+              <h3 className="text-[16px] font-semibold text-text">Emergency QR unavailable</h3>
+              <p className="text-[13px] text-muted">Your profile and contacts are still available.</p>
+              <Button size="sm" variant="secondary" onClick={loadAll}>
+                Retry
+              </Button>
+            </Card>
+          ) : (
+            <QRCard
+              url={qr.url}
+              qrPngBase64={qr.qr_png_base64}
+              active={qr.active}
+              lastScannedAt={qr.last_scanned_at}
+              scanCount={qr.scan_count}
+              patientLabel={user?.full_name || 'Patient'}
+              bloodGroup={profile.blood_group}
+              onDownload={() => {
+                api.downloadEmergencyQrAudit().catch(() => {});
+              }}
+              onPrintCard={() => setPrintCardOpen(true)}
+            />
+          )}
         </div>
       </div>
 
