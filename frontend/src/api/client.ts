@@ -275,7 +275,7 @@ export const api = {
     return { access_token: token, expires_in: 900, user: acct.user };
   },
 
-  async sendVerificationCode(channel: 'email' | 'phone', target: string): Promise<{ message: string }> {
+  async sendVerificationCode(channel: 'email', target: string): Promise<{ message: string }> {
     return request<{ message: string }>('/auth/verify-contact/send', {
       method: 'POST',
       isPublic: true,
@@ -284,7 +284,7 @@ export const api = {
   },
 
   async confirmVerificationCode(
-    channel: 'email' | 'phone',
+    channel: 'email',
     target: string,
     code: string
   ): Promise<{ verified: boolean; verification_token?: string }> {
@@ -545,17 +545,12 @@ export const api = {
   async uploadDocument(
     file: File,
     docType: DocumentUploadType,
-    options?: { handwritten?: boolean; handwriting_consent?: boolean; manualFallback?: boolean }
+    options?: { manualFallback?: boolean }
   ): Promise<{ id: string; status: string; ocr_method: OcrMethod }> {
-    const isHandwritten = Boolean(options?.handwritten || docType === 'handwritten');
-    const backendDocType = docType === 'handwritten' ? 'prescription' : docType;
-
     if (!USE_MOCKS) {
       const form = new FormData();
       form.append('file', file);
-      form.append('doc_type', backendDocType);
-      form.append('handwritten', String(isHandwritten));
-      form.append('handwriting_consent', String(Boolean(options?.handwriting_consent)));
+      form.append('doc_type', docType);
       const created = await request<{ id: string; status: string; ocr_method: OcrMethod }>('/documents', {
         method: 'POST',
         body: form,
@@ -567,18 +562,14 @@ export const api = {
       return created;
     }
 
-    if (isHandwritten && !options?.handwriting_consent && !options?.manualFallback) {
-      throw new ApiError(400, 'Handwriting reading requires consent.');
-    }
-
     const acct = getMockAccount();
     const newId = `doc-${Date.now()}`;
     const resolvedType =
-      backendDocType === 'auto'
+      docType === 'auto'
         ? file.name.toLowerCase().includes('lab')
           ? 'lab_report'
           : 'prescription'
-        : backendDocType;
+        : docType;
 
     const reader = new FileReader();
     const previewPromise = new Promise<string>((resolve) => {
@@ -588,11 +579,7 @@ export const api = {
     const previewUrl = await previewPromise;
     if (previewUrl) acct.documentPreviews[newId] = previewUrl;
 
-    const ocrMethod: OcrMethod = options?.manualFallback
-      ? 'manual'
-      : isHandwritten
-      ? 'cloud_vision'
-      : 'tesseract';
+    const ocrMethod: OcrMethod = options?.manualFallback ? 'manual' : 'tesseract';
 
     acct.documents.unshift({
       id: newId,
@@ -600,53 +587,15 @@ export const api = {
       doc_type: resolvedType,
       status: 'needs_review',
       uploaded_at: new Date().toISOString(),
-      flagged_count: options?.manualFallback ? 0 : isHandwritten ? 6 : resolvedType === 'prescription' ? 2 : 1,
+      flagged_count: options?.manualFallback ? 0 : resolvedType === 'prescription' ? 2 : 1,
       original_retained: true,
       ocr_method: ocrMethod,
-      is_handwritten: isHandwritten && !options?.manualFallback,
-      summary_title: `${isHandwritten ? 'Handwritten ' : ''}${resolvedType === 'prescription' ? 'Prescription' : 'Lab Report'} — ${file.name}`,
+      is_handwritten: false,
+      summary_title: `${resolvedType === 'prescription' ? 'Prescription' : 'Lab Report'} — ${file.name}`,
     });
 
     if (options?.manualFallback) {
       acct.documentDetails[newId] = buildEmptyManualDetail(newId, true);
-    } else if (isHandwritten) {
-      // Every field flagged and confidence capped at 0.79 per 05_OCR.md v4 §10.4
-      acct.documentDetails[newId] = {
-        id: newId,
-        status: 'needs_review',
-        doc_type: 'prescription',
-        page_count: 1,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
-        original_retained: true,
-        header: {
-          record_date: { value: new Date().toISOString().slice(0, 10), confidence: 0.74, flagged: true },
-          doctor_name: { value: 'Dr. S. Kulkarni', confidence: 0.71, flagged: true },
-          clinic_name: { value: 'City Polyclinic', confidence: 0.68, flagged: true },
-        },
-        items: [
-          {
-            item_id: `hw-${Date.now()}-1`,
-            kind: 'prescription_item',
-            fields: {
-              drug_name: {
-                value: 'Metformn',
-                raw: 'Metformn',
-                confidence: 0.72,
-                flagged: true,
-                suggestion: 'Metformin',
-              },
-              strength: { value: '500 mg', confidence: 0.76, flagged: true },
-              frequency: { value: '1-0-1', text: 'Twice daily', confidence: 0.71, flagged: true },
-              duration: { value: '30 days', confidence: 0.69, flagged: true },
-              timing: { value: 'After food', confidence: 0.65, flagged: true },
-            },
-          },
-        ],
-        lab_items: [],
-        warnings: ['Handwriting reading is less accurate. Please check every field.'],
-      };
-      addMockAudit(acct, 'handwriting_sent', 'owner', acct.user.full_name, { pages: 1 });
     } else {
       acct.documentDetails[newId] =
         resolvedType === 'prescription'
@@ -838,7 +787,7 @@ export const api = {
 
   async retryDocument(
     id: string,
-    options?: { handwritten?: boolean; handwriting_consent?: boolean }
+    options?: object
   ): Promise<{ id: string; status: string; ocr_method: OcrMethod }> {
     if (!USE_MOCKS) {
       return request<{ id: string; status: string; ocr_method: OcrMethod }>(`/documents/${id}/retry`, {
@@ -850,9 +799,9 @@ export const api = {
     const doc = acct.documents.find((d) => d.id === id);
     if (!doc) throw new ApiError(404, 'Not found');
     doc.status = 'needs_review';
-    const ocrMethod: OcrMethod = options?.handwritten ? 'cloud_vision' : 'tesseract';
+    const ocrMethod: OcrMethod = 'tesseract';
     doc.ocr_method = ocrMethod;
-    doc.is_handwritten = Boolean(options?.handwritten);
+    doc.is_handwritten = false;
     return { id, status: 'needs_review', ocr_method: ocrMethod };
   },
 

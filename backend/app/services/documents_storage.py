@@ -134,7 +134,10 @@ def read_decrypted_document(
     if root_resolved not in abs_path.parents:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     if not abs_path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Original document file is missing",
+        )
 
     try:
         return decrypt_encrypted_bytes(abs_path.read_bytes())

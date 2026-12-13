@@ -1,6 +1,5 @@
 """Application configuration loaded from environment variables / .env."""
 
-import json
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
@@ -35,13 +34,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # OCR & Handwriting
+    # OCR
     TESSERACT_CMD: str = "tesseract"
     FLAG_THRESHOLD: float = 0.80
     DEBUG_OCR: bool = False
-    ENABLE_HANDWRITING: bool = True
-    HANDWRITING_DAILY_LIMIT: int = 20
-    GOOGLE_APPLICATION_CREDENTIALS: str = ""
 
     # Alerts & Notifiers
     ALERT_COOLDOWN_MINUTES: int = 10
@@ -53,12 +49,6 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT_SECONDS: int = 10
-    TELEGRAM_BOT_TOKEN: str = ""
-    ENABLE_TWILIO_SMS: bool = False
-    TWILIO_ACCOUNT_SID: str = ""
-    TWILIO_AUTH_TOKEN: str = ""
-    TWILIO_FROM_NUMBER: str = ""
-    TWILIO_VERIFIED_NUMBERS: str = ""
 
     # Web Push (VAPID)
     VAPID_PUBLIC_KEY: str = ""
@@ -124,17 +114,4 @@ def get_settings() -> Settings:
             raise ValueError("VAPID_SUBJECT must be set in production")
         if not settings.VAPID_SUBJECT.lower().startswith("mailto:"):
             raise ValueError("VAPID_SUBJECT must start with mailto:")
-        if settings.ENABLE_HANDWRITING:
-            creds_path = settings.GOOGLE_APPLICATION_CREDENTIALS.strip()
-            if not creds_path or not Path(creds_path).is_file():
-                raise ValueError(
-                    "GOOGLE_APPLICATION_CREDENTIALS must point to an existing service-account JSON file "
-                    "when ENABLE_HANDWRITING=true"
-                )
-            try:
-                credentials = json.loads(Path(creds_path).read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
-                raise ValueError("GOOGLE_APPLICATION_CREDENTIALS must contain valid JSON") from exc
-            if not isinstance(credentials, dict) or not credentials.get("private_key"):
-                raise ValueError("Google service-account JSON must contain a private_key")
     return settings

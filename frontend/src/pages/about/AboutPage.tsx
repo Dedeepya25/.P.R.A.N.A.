@@ -18,7 +18,7 @@ export function AboutPage() {
         </div>
         <p className="text-[14px] text-text leading-relaxed">
           Medical records are often scattered across paper prescriptions and phone photos. PRANA lets you upload
-          printed or handwritten prescriptions and lab reports, verify any low-confidence OCR fields beside the
+          printed prescriptions and lab reports, verify any low-confidence OCR fields beside the
           original page, track lab trends over time, set meal-anchored medication reminders, share selected records
           with a doctor via expiring links, and carry a scannable Emergency QR card that shows responders critical
           facts and emails family when scanned.
@@ -36,9 +36,7 @@ export function AboutPage() {
             link (only chosen confirmed records until expiry/revocation), and Owner (full history &amp; audit log).
           </li>
           <li>
-            <strong>Local printed OCR &amp; consented handwriting:</strong> Printed English documents are read locally
-            with Tesseract and never leave PRANA. Handwritten documents are sent to Google Cloud Vision only when
-            you explicitly tick the per-upload consent box, and every field is flagged for verification.
+            <strong>Local printed OCR:</strong> Printed English documents are read locally with Tesseract and never leave PRANA.
           </li>
           <li>
             <strong>High-entropy tokens:</strong> QR and doctor share links use random tokens hashed server-side;
@@ -57,10 +55,10 @@ export function AboutPage() {
           <h2 className="text-[17px] font-semibold text-text">Supported formats &amp; capabilities</h2>
         </div>
         <ul className="list-disc pl-5 space-y-1.5 text-[14px] text-text">
-          <li>Supports English printed prescriptions, lab reports (JPG, PNG, PDF up to 10 MB), and consented handwritten prescriptions.</li>
+          <li>Supports English printed prescriptions and lab reports (JPG, PNG, PDF up to 10 MB).</li>
           <li>Every extracted prescription or lab report can be reviewed side-by-side or entered using assisted manual entry.</li>
           <li>Web Push notifications work on modern desktop and mobile browsers (add PRANA to Home Screen on iOS).</li>
-          <li>Family scan alerts use email notifications and optional Telegram channels.</li>
+          <li>Family scan alerts use email notifications.</li>
         </ul>
       </Card>
 

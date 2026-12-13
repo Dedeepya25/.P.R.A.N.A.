@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from dateutil import parser as dateutil_parser
 from fastapi import HTTPException, Request, status
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import BACKEND_DIR, get_settings
@@ -170,25 +170,6 @@ def run_precheck(
         tips=report.tips,
     )
 
-
-def _enforce_handwriting_quota(db: Session, user_id: str) -> None:
-    settings = get_settings()
-    if not settings.ENABLE_HANDWRITING:
-        return
-    now = datetime.now(UTC)
-    day_start = datetime(now.year, now.month, now.day, tzinfo=UTC)
-    used_today = db.scalar(
-        select(func.count(Document.id)).where(
-            Document.user_id == user_id,
-            Document.handwriting_consent_at.is_not(None),
-            Document.handwriting_consent_at >= day_start,
-        )
-    ) or 0
-    if used_today >= settings.HANDWRITING_DAILY_LIMIT:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="quota",
-        )
 
 
 def _persist_ocr_drafts(
@@ -417,8 +398,8 @@ def process_document_background(
     *,
     document_id: str,
     requested_doc_type: str,
-    handwritten: bool,
     account_name: str,
+    handwritten: bool = False,
 ) -> None:
     """Background task that runs OCR in memory and stores draft records."""
     db = session_factory()
@@ -432,7 +413,6 @@ def process_document_background(
             filename=doc.original_filename,
             content_type=doc.mime_type,
             requested_doc_type=requested_doc_type,
-            handwritten=handwritten,
             account_name=account_name,
         )
         db.rollback()
@@ -484,33 +464,16 @@ def create_and_queue_document(
     data: bytes,
     filename: str,
     requested_doc_type: str,
-    handwritten: bool,
-    handwriting_consent: bool,
     request: Request,
 ) -> tuple[Document, DocumentUploadResponse]:
     """Validate, encrypt, store, audit, and prepare a document for OCR processing."""
     rate_limiter.check(f"upload:{user.id}", limit=20, window_seconds=3600)
 
-    if handwritten and not handwriting_consent:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Handwriting consent is required before sending images to Google Cloud Vision.",
-        )
-
-    if handwritten:
-        _enforce_handwriting_quota(db, user.id)
-
     clean_bytes, mime_type, page_count = strip_exif_and_normalize_upload(data)
-    if handwritten and page_count > 5:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Handwritten uploads support at most 5 pages.",
-        )
-
     stored_path, sha256_hex = store_encrypted_document(user.id, clean_bytes)
     now = datetime.now(UTC)
     initial_doc_type = requested_doc_type if requested_doc_type in ("prescription", "lab_report") else "unknown"
-    ocr_method = "cloud_vision" if handwritten else "tesseract"
+    ocr_method = "tesseract"
 
     doc = Document(
         user_id=user.id,
@@ -522,9 +485,9 @@ def create_and_queue_document(
         page_count=page_count,
         sha256=sha256_hex,
         status="processing",
-        is_handwritten=handwritten,
+        is_handwritten=False,
         ocr_method=ocr_method,
-        handwriting_consent_at=now if (handwritten and handwriting_consent) else None,
+        handwriting_consent_at=None,
         original_retained=True,
         uploaded_at=now,
     )
@@ -541,17 +504,6 @@ def create_and_queue_document(
         details={"document_id": doc.id, "page_count": page_count, "ocr_method": ocr_method},
         result="success",
     )
-    if handwritten and get_settings().ENABLE_HANDWRITING:
-        record_audit(
-            db,
-            user_id=user.id,
-            event_type="handwriting_sent",
-            actor_type="owner",
-            actor_ref=user.id,
-            request=request,
-            details={"page_count": page_count},
-            result="success",
-        )
     db.commit()
     db.refresh(doc)
 
@@ -1302,6 +1254,11 @@ def prepare_retry_document(
     request: Request,
 ) -> tuple[Document, bool, DocumentUploadResponse]:
     """Validate consent/quota and reset document to `processing` for OCR retry."""
+    if payload and payload.handwritten:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Handwriting OCR is not supported. Retry a printed English document.",
+        )
     doc = get_owned_or_404(db, Document, document_id, user)
     if doc.status == "confirmed":
         raise HTTPException(
@@ -1314,36 +1271,13 @@ def prepare_retry_document(
             detail="Original file was deleted; cannot re-run OCR.",
         )
 
-    use_hw = bool(payload.handwritten) if payload else doc.is_handwritten
-    consent = bool(payload.handwriting_consent) if payload else False
-
-    if use_hw and not consent and doc.handwriting_consent_at is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Handwriting consent is required before sending images to Google Cloud Vision.",
-        )
-    if use_hw:
-        _enforce_handwriting_quota(db, user.id)
-        if consent:
-            doc.handwriting_consent_at = datetime.now(UTC)
-
-    doc.is_handwritten = use_hw
-    doc.ocr_method = "cloud_vision" if use_hw else "tesseract"
+    doc.is_handwritten = False
+    doc.handwriting_consent_at = None
+    doc.ocr_method = "tesseract"
     doc.status = "processing"
     doc.failure_reason = None
-    if use_hw and get_settings().ENABLE_HANDWRITING:
-        record_audit(
-            db,
-            user_id=user.id,
-            event_type="handwriting_sent",
-            actor_type="owner",
-            actor_ref=user.id,
-            request=request,
-            details={"page_count": doc.page_count},
-            result="success",
-        )
     db.commit()
-    return doc, use_hw, DocumentUploadResponse(
+    return doc, False, DocumentUploadResponse(
         id=doc.id,
         status="processing",
         ocr_method=doc.ocr_method,

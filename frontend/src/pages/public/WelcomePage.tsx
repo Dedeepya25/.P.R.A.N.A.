@@ -25,7 +25,7 @@ const FAQS = [
   },
   {
     q: 'Are my uploaded prescriptions and lab reports sent to external AI services?',
-    a: 'Printed English prescriptions and lab reports are processed locally using OpenCV and Tesseract and never leave PRANA. Handwritten prescriptions are only sent to Google Cloud Vision when you explicitly check the per-upload consent box.',
+    a: 'Printed English prescriptions and lab reports are processed locally using OpenCV and Tesseract and never leave PRANA.',
   },
   {
     q: 'How does doctor sharing work?',
@@ -278,7 +278,7 @@ export function WelcomePage() {
             </div>
             <h3 className="text-[17px] font-semibold text-text">Secure Document Upload</h3>
             <p className="text-[14px] text-muted leading-relaxed">
-              Drag-and-drop or camera-upload printed or handwritten prescriptions and lab reports.
+              Drag-and-drop or camera-upload printed prescriptions and lab reports.
               Verify flagged OCR fields side-by-side before saving.
             </p>
           </Card>
@@ -338,8 +338,6 @@ export function WelcomePage() {
             <h3 className="text-[17px] font-semibold text-text">Privacy-first architecture</h3>
             <p className="text-[13px] text-muted leading-relaxed">
               Printed English documents stay local on the PRANA server using OpenCV + Tesseract.
-              Handwritten prescriptions use Google Cloud Vision only when you give explicit
-              per-upload consent, and every field is flagged for verification.
             </p>
             <p className="text-[13px] text-muted leading-relaxed">
               Original files are encrypted at rest with Fernet and can be deleted anytime while

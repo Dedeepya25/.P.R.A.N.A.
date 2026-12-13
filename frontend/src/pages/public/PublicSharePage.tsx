@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Printer, AlertTriangle, Clock } from 'lucide-react';
+import { AlertTriangle, Clock } from 'lucide-react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -15,7 +15,7 @@ import type { PublicSharePayload } from '../../api/types';
 import { api } from '../../api/client';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { PublicLayout } from '../../layout/PublicLayout';
-import { Badge, Button, Card, Skeleton } from '../../components/ui';
+import { Badge, Card, Skeleton } from '../../components/ui';
 
 export function PublicSharePage() {
   const { token } = useParams<{ token: string }>();
@@ -71,9 +71,6 @@ export function PublicSharePage() {
               <Clock className="w-4 h-4" /> Access expires {formatDateTime(data.expires_at)}
             </p>
           </div>
-          <Button variant="secondary" onClick={() => window.print()} className="no-print">
-            <Printer className="w-4 h-4" /> Print / Save as PDF
-          </Button>
         </div>
 
         <div className="rounded-xl bg-slate-100 border border-border px-4 py-2.5 text-[12px] text-muted">

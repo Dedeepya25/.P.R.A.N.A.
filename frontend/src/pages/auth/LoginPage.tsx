@@ -127,26 +127,6 @@ export function LoginPage() {
                 <span>Rohan Verma</span>
                 <span className="text-[11px] text-muted">Diabetes, Labs &amp; Rx</span>
               </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={loading}
-                onClick={() => quickDemo('demo.neha@example.com')}
-                className="justify-between"
-              >
-                <span>Neha Kulkarni</span>
-                <span className="text-[11px] text-muted">Epilepsy, Labs &amp; Rx</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={loading}
-                onClick={() => quickDemo('demo.ananya@example.com')}
-                className="justify-between"
-              >
-                <span>Ananya Rao</span>
-                <span className="text-[11px] text-muted">Asthma, Thyroid &amp; Rx</span>
-              </Button>
             </div>
           </Card>
         )}

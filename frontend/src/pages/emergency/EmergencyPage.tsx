@@ -185,7 +185,6 @@ export function EmergencyPage() {
         relation: editingContact.relation.trim(),
         email: editingContact.email.trim(),
         phone: editingContact.phone?.trim() || null,
-        telegram_chat_id: editingContact.telegram_chat_id?.trim() || null,
       };
       if (editingContact.id) {
         await api.updateEmergencyContact(editingContact.id, payload);
@@ -528,7 +527,7 @@ export function EmergencyPage() {
                   <Button
                     size="sm"
                     onClick={() =>
-                      setEditingContact({ name: '', relation: '', email: '', phone: '', telegram_chat_id: '' })
+                      setEditingContact({ name: '', relation: '', email: '', phone: '' })
                     }
                   >
                     <Plus className="w-4 h-4" /> Add contact
@@ -720,13 +719,6 @@ export function EmergencyPage() {
               type="tel"
               value={editingContact.phone || ''}
               onChange={(e) => setEditingContact({ ...editingContact, phone: e.target.value })}
-            />
-            <Input
-              label="Telegram chat ID (optional)"
-              value={editingContact.telegram_chat_id || ''}
-              onChange={(e) =>
-                setEditingContact({ ...editingContact, telegram_chat_id: e.target.value })
-              }
             />
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setEditingContact(null)}>

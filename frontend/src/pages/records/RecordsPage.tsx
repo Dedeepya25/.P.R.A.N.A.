@@ -37,7 +37,6 @@ import {
   StatusBadge,
   Tabs,
 } from '../../components/ui';
-import { HandwritingConsentDialog } from '../../components/review/HandwritingConsentDialog';
 import { useToast } from '../../components/ui/ToastContext';
 
 export function RecordsPage() {
@@ -50,6 +49,7 @@ export function RecordsPage() {
   // Documents state
   const [docs, setDocs] = useState<DocumentListItem[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
+  const [documentsError, setDocumentsError] = useState('');
   const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'prescription' | 'lab_report'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadType, setUploadType] = useState<DocumentUploadType>('auto');
@@ -58,16 +58,15 @@ export function RecordsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Quality precheck & Handwriting consent dialogs
+  // Quality precheck
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [precheck, setPrecheck] = useState<PrecheckResponse | null>(null);
-  const [handwritingFile, setHandwritingFile] = useState<File | null>(null);
-  const [retryHandwritingDocId, setRetryHandwritingDocId] = useState<string | null>(null);
 
   // Quick-view drawer for confirmed/failed docs
   const [drawerDoc, setDrawerDoc] = useState<DocumentListItem | null>(null);
   const [drawerDetail, setDrawerDetail] = useState<DocumentDetail | null>(null);
   const [drawerImageUrl, setDrawerImageUrl] = useState<string>('');
+  const [drawerImageError, setDrawerImageError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteOriginalTarget, setDeleteOriginalTarget] = useState<string | null>(null);
 
@@ -83,9 +82,17 @@ export function RecordsPage() {
 
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
+    setDocumentsError('');
     try {
       const list = await api.listDocuments();
       setDocs(list);
+    } catch (err) {
+      setDocs([]);
+      setDocumentsError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not load documents. Please try again.'
+      );
     } finally {
       setLoadingDocs(false);
     }
@@ -125,7 +132,7 @@ export function RecordsPage() {
 
   const performUpload = async (
     file: File,
-    opts?: { handwritten?: boolean; handwriting_consent?: boolean; manualFallback?: boolean }
+    opts?: { manualFallback?: boolean }
   ) => {
     setUploading(true);
     try {
@@ -138,27 +145,13 @@ export function RecordsPage() {
         navigate(`/records/${created.id}/review`);
       }
     } catch (err) {
-      if (err instanceof ApiError && err.message === 'quota') {
-        showToast(
-          'Daily handwriting limit reached. Switching to assisted manual entry.',
-          'info'
-        );
-        const fallback = await api.uploadDocument(file, 'prescription', { manualFallback: true });
-        await loadDocuments();
-        navigate(`/records/${fallback.id}/review?mode=manual&fallback=1`);
-      } else {
-        showToast(err instanceof ApiError ? err.message : 'Upload failed.', 'error');
-      }
+      showToast(err instanceof ApiError ? err.message : 'Upload failed.', 'error');
     } finally {
       setUploading(false);
     }
   };
 
   const proceedAfterPrecheck = async (file: File) => {
-    if (uploadType === 'handwritten') {
-      setHandwritingFile(file);
-      return;
-    }
     await performUpload(file);
   };
 
@@ -189,15 +182,28 @@ export function RecordsPage() {
     setDrawerDoc(doc);
     setDrawerDetail(null);
     setDrawerImageUrl('');
+    setDrawerImageError('');
     try {
       const detail = await api.getDocument(doc.id);
       setDrawerDetail(detail);
       if (doc.original_retained) {
-        const url = await fetchAuthenticatedBlobUrl(`/documents/${doc.id}/file`);
-        setDrawerImageUrl(url);
+        try {
+          const url = await fetchAuthenticatedBlobUrl(`/documents/${doc.id}/file`);
+          setDrawerImageUrl(url);
+        } catch (err) {
+          setDrawerImageError(
+            err instanceof ApiError
+              ? err.message
+              : 'The original document file could not be loaded.'
+          );
+        }
       }
-    } catch {
-      showToast('Could not load document details.', 'error');
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Could not load document details.';
+      showToast(message, 'error');
     }
   };
 
@@ -248,7 +254,7 @@ export function RecordsPage() {
         <div>
           <h1 className="text-[28px] font-bold tracking-tight text-text">Upload Records</h1>
           <p className="text-[14px] text-muted">
-            Add printed or handwritten prescriptions and lab reports to build your verified timeline.
+            Add printed prescriptions and lab reports to build your verified timeline.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft text-success border border-green-200 px-3 py-1.5 text-[12px] font-medium">
@@ -306,14 +312,13 @@ export function RecordsPage() {
                   </p>
                 </div>
 
-                {/* Type selector (Auto-detect / Prescription / Lab report / Handwritten) */}
+                {/* Type selector (Auto-detect / Prescription / Lab report) */}
                 <div className="flex flex-wrap items-center justify-center gap-4 text-[13px] pt-1">
                   {(
                     [
                       { id: 'auto', label: 'Auto-detect' },
                       { id: 'prescription', label: 'Prescription' },
                       { id: 'lab_report', label: 'Lab report' },
-                      { id: 'handwritten', label: 'Handwritten' },
                     ] as const
                   ).map((t) => (
                     <label key={t.id} className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -411,6 +416,14 @@ export function RecordsPage() {
                 <Skeleton className="h-20" />
                 <Skeleton className="h-20" />
               </div>
+            ) : documentsError ? (
+              <div className="rounded-xl border border-red-200 bg-danger-soft p-4 text-[13px] text-danger space-y-3">
+                <p className="font-semibold">Could not load documents</p>
+                <p className="text-text">{documentsError}</p>
+                <Button size="sm" variant="secondary" onClick={loadDocuments}>
+                  Try again
+                </Button>
+              </div>
             ) : filteredDocs.length === 0 ? (
               <EmptyState
                 icon={<FileText className="w-6 h-6" />}
@@ -448,9 +461,6 @@ export function RecordsPage() {
                             <div className="flex flex-wrap items-center gap-2 mt-1 text-[12px] text-muted">
                               <span>Uploaded {formatDate(doc.uploaded_at, settings.timezone)}</span>
                               <StatusBadge status={doc.status} />
-                              {doc.is_handwritten && (
-                                <Badge tone="primary">Handwritten</Badge>
-                              )}
                               {doc.status === 'needs_review' && doc.flagged_count > 0 && (
                                 <Badge tone="warning">{doc.flagged_count} flagged</Badge>
                               )}
@@ -475,7 +485,6 @@ export function RecordsPage() {
                     <p className="text-[12px] font-semibold uppercase tracking-wide text-primary">
                       {drawerDoc.doc_type === 'lab_report' ? 'Lab Report' : 'Prescription'}
                     </p>
-                    {drawerDoc.is_handwritten && <Badge tone="primary">Handwritten</Badge>}
                   </div>
                   <h2 className="text-[17px] font-semibold text-text mt-0.5">
                     {drawerDoc.summary_title || drawerDoc.filename}
@@ -497,15 +506,9 @@ export function RecordsPage() {
                     We couldn’t read this document.
                   </p>
                   <p className="text-text">
-                    {drawerDoc.failure_reason || 'Try reading as handwriting or enter the fields manually beside the photo.'}
+                    PRANA currently supports clear, printed English prescriptions and laboratory reports. Please upload a clear image or PDF of a printed document. Make sure the text is visible and the image is not blurry.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => setRetryHandwritingDocId(drawerDoc.id)}
-                    >
-                      Try as handwritten
-                    </Button>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -527,6 +530,11 @@ export function RecordsPage() {
                     alt={drawerDoc.filename}
                     className="w-full h-auto rounded"
                   />
+                </div>
+              ) : drawerDoc.original_retained && drawerImageError ? (
+                <div className="rounded-lg border border-red-200 bg-danger-soft p-4 text-[13px] text-danger">
+                  <p className="font-semibold">Original document unavailable</p>
+                  <p className="mt-1 text-text">{drawerImageError}</p>
                 </div>
               ) : (
                 <div className="rounded-lg border border-dashed border-border p-4 text-center text-[13px] text-muted">
@@ -686,7 +694,6 @@ export function RecordsPage() {
                           </h3>
                         </div>
                         <div className="flex items-center gap-2">
-                          {rec.is_handwritten && <Badge tone="primary">Handwritten</Badge>}
                           <Badge tone={rec.record_type === 'lab_report' ? 'primary' : 'success'}>
                             {rec.record_type === 'lab_report' ? 'Lab report' : 'Prescription'}
                           </Badge>
@@ -829,40 +836,6 @@ export function RecordsPage() {
           </div>
         </div>
       </Modal>
-
-      {/* Handwriting Consent Dialog (for upload or retry) */}
-      <HandwritingConsentDialog
-        open={Boolean(handwritingFile || retryHandwritingDocId)}
-        busy={uploading}
-        onClose={() => {
-          setHandwritingFile(null);
-          setRetryHandwritingDocId(null);
-        }}
-        onSendAndRead={async () => {
-          if (handwritingFile) {
-            const f = handwritingFile;
-            setHandwritingFile(null);
-            await performUpload(f, { handwritten: true, handwriting_consent: true });
-          } else if (retryHandwritingDocId) {
-            const docId = retryHandwritingDocId;
-            setRetryHandwritingDocId(null);
-            await api.retryDocument(docId, { handwritten: true, handwriting_consent: true });
-            navigate(`/records/${docId}/review`);
-          }
-        }}
-        onEnterManually={async () => {
-          if (handwritingFile) {
-            const f = handwritingFile;
-            setHandwritingFile(null);
-            await performUpload(f, { handwritten: true, manualFallback: true });
-          } else if (retryHandwritingDocId) {
-            const docId = retryHandwritingDocId;
-            setRetryHandwritingDocId(null);
-            await api.manualDocument(docId);
-            navigate(`/records/${docId}/review?mode=manual`);
-          }
-        }}
-      />
 
       {/* Original image modal from Timeline */}
       <Modal

@@ -84,6 +84,11 @@ def upload_document(
     handwriting_consent: Annotated[bool, Form()] = False,
 ) -> DocumentUploadResponse:
     """Upload a document for OCR processing (stub)."""
+    if handwritten:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Handwriting OCR is not supported. Upload a printed English document.",
+        )
     data = _read_limited_upload(file)
     doc, response = documents_service.create_and_queue_document(
         db,
@@ -91,8 +96,6 @@ def upload_document(
         data=data,
         filename=file.filename or "document",
         requested_doc_type=doc_type,
-        handwritten=handwritten,
-        handwriting_consent=handwriting_consent,
         request=request,
     )
     background_tasks.add_task(
@@ -100,7 +103,6 @@ def upload_document(
         _session_factory_from_db(db),
         document_id=doc.id,
         requested_doc_type=doc_type,
-        handwritten=handwritten,
         account_name=current_user.full_name,
     )
     return response
@@ -192,7 +194,7 @@ def retry_document_ocr(
     payload: DocumentRetryRequest | None = None,
 ) -> DocumentUploadResponse:
     """Re-run OCR on a document (stub)."""
-    doc, use_hw, response = documents_service.prepare_retry_document(
+    doc, _use_hw, response = documents_service.prepare_retry_document(
         db,
         user=current_user,
         document_id=document_id,
@@ -204,7 +206,6 @@ def retry_document_ocr(
         _session_factory_from_db(db),
         document_id=doc.id,
         requested_doc_type=doc.doc_type if doc.doc_type in ("prescription", "lab_report") else "auto",
-        handwritten=use_hw,
         account_name=current_user.full_name,
     )
     return response

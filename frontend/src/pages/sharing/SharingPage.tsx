@@ -231,7 +231,6 @@ export function SharingPage() {
                 <option value="">All event types</option>
                 <option value="emergency_viewed">Emergency QR viewed</option>
                 <option value="emergency_scan_alert">Emergency alert sent</option>
-                <option value="handwriting_sent">Handwriting sent (consent)</option>
                 <option value="share_created">Share link created</option>
                 <option value="share_viewed">Doctor link viewed</option>
                 <option value="share_revoked">Share link revoked</option>

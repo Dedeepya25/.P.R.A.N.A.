@@ -88,12 +88,12 @@ function makeHandwrittenPrescriptionSvg(
     <text x="536" y="88" text-anchor="end" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#1E293B">Prescription</text>
     <line x1="48" y1="145" x2="552" y2="145" stroke="#94A3B8" stroke-width="1.5"/>
 
-    <!-- Handwritten Rx Mark -->
+    <!-- Rx Mark -->
     <text x="56" y="198" font-family="${hwFont}" font-size="30" font-weight="700" fill="#0F172A">Rx</text>
 
     ${rows}
 
-    <!-- Handwritten Doctor Signature Flourish -->
+    <!-- Doctor Signature Flourish -->
     <g transform="translate(360, 680)">
       <path d="M8 46 C 18 12, 34 62, 46 34 C 52 18, 62 48, 76 32 C 88 20, 96 42, 114 28 C 128 18, 138 36, 158 22" fill="none" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>
       <path d="M4 54 C 48 48, 108 38, 174 26" fill="none" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
@@ -206,8 +206,8 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-11-28T09:15:00Z',
         flagged_count: 3,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         summary_title: 'City Clinic Prescription — 28 Nov 2026',
       },
       {
@@ -218,9 +218,9 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-10-22T15:10:00Z',
         flagged_count: 0,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
-        summary_title: 'Apollo Handwritten Prescription — 22 Oct 2026',
+        ocr_method: 'tesseract',
+        is_handwritten: false,
+        summary_title: 'Apollo Prescription — 22 Oct 2026',
       },
       {
         id: 'doc-lab-5',
@@ -242,8 +242,8 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-10-14T10:05:00Z',
         flagged_count: 0,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         summary_title: 'Apollo Hospitals Prescription — 14 Oct 2026',
       },
       {
@@ -266,8 +266,8 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-07-05T14:20:00Z',
         flagged_count: 0,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         summary_title: 'Care Clinic Prescription — 05 Jul 2026',
       },
       {
@@ -469,8 +469,8 @@ export const DEMO_USERS: Record<
         status: 'needs_review',
         doc_type: 'prescription',
         page_count: 1,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         original_retained: true,
         header: {
           record_date: {
@@ -600,7 +600,7 @@ export const DEMO_USERS: Record<
           },
         ],
         lab_items: [],
-        warnings: ['Handwriting reading is less accurate. Please check every field.'],
+        warnings: [''],
       },
     },
     records: [
@@ -648,8 +648,8 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-10-22T15:20:00Z',
         edited_by_user: true,
         original_retained: true,
-        is_handwritten: true,
-        ocr_method: 'cloud_vision',
+        is_handwritten: false,
+        ocr_method: 'tesseract',
       },
       {
         id: 'rec-rx-1',
@@ -671,7 +671,7 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-10-14T10:15:00Z',
         edited_by_user: false,
         original_retained: true,
-        is_handwritten: true,
+        is_handwritten: false,
       },
       {
         id: 'rec-rx-1b',
@@ -693,7 +693,7 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-10-14T10:15:00Z',
         edited_by_user: false,
         original_retained: true,
-        is_handwritten: true,
+        is_handwritten: false,
       },
       {
         id: 'rec-lab-4',
@@ -739,7 +739,7 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-07-05T14:40:00Z',
         edited_by_user: true,
         original_retained: true,
-        is_handwritten: true,
+        is_handwritten: false,
       },
       {
         id: 'rec-lab-3',
@@ -1084,7 +1084,6 @@ export const DEMO_USERS: Record<
         relation: 'Mother',
         email: 'meera.demo@example.com',
         phone: '+91 90000 00002',
-        telegram_chat_id: null,
         position: 1,
       },
       {
@@ -1093,7 +1092,7 @@ export const DEMO_USERS: Record<
         relation: 'Brother',
         email: 'arjun.demo@example.com',
         phone: '+91 90000 00003',
-        telegram_chat_id: null,
+
         position: 2,
       },
     ],
@@ -1275,8 +1274,8 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-11-12T10:00:00Z',
         flagged_count: 0,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         summary_title: 'Deccan Neuro Clinic Prescription — 12 Nov 2026',
       },
       {
@@ -1431,7 +1430,7 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-11-12T10:15:00Z',
         edited_by_user: false,
         original_retained: true,
-        is_handwritten: true,
+        is_handwritten: false,
       },
       {
         id: 'neha-rec-lab-2',
@@ -1647,7 +1646,7 @@ export const DEMO_USERS: Record<
         relation: 'Father',
         email: 'suresh.demo@example.com',
         phone: '+91 90000 00011',
-        telegram_chat_id: null,
+
         position: 1,
       },
       {
@@ -1656,7 +1655,7 @@ export const DEMO_USERS: Record<
         relation: 'Mother',
         email: 'lakshmi.demo@example.com',
         phone: '+91 90000 00012',
-        telegram_chat_id: null,
+
         position: 2,
       },
     ],
@@ -1729,8 +1728,8 @@ export const DEMO_USERS: Record<
         uploaded_at: '2026-11-15T10:30:00Z',
         flagged_count: 0,
         original_retained: true,
-        ocr_method: 'cloud_vision',
-        is_handwritten: true,
+        ocr_method: 'tesseract',
+        is_handwritten: false,
         summary_title: 'Manipal Pulmonary Prescription — 15 Nov 2026',
       },
       {
@@ -1885,7 +1884,7 @@ export const DEMO_USERS: Record<
         confirmed_at: '2026-11-15T10:45:00Z',
         edited_by_user: false,
         original_retained: true,
-        is_handwritten: true,
+        is_handwritten: false,
       },
       {
         id: 'ananya-rec-lab-2',
@@ -2106,7 +2105,7 @@ export const DEMO_USERS: Record<
         relation: 'Mother',
         email: 'kavita.demo@example.com',
         phone: '+91 90000 00021',
-        telegram_chat_id: null,
+
         position: 1,
       },
     ],

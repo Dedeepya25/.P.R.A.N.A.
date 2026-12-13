@@ -26,33 +26,26 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Email or Mobile OTP verification state (delivered via backend SMTP / SMS API; never shown in UI)
-  const [verifyChannel, setVerifyChannel] = useState<'email' | 'phone'>('email');
+  const verifyChannel: 'email' = 'email';
   const [codeSent, setCodeSent] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [confirmingCode, setConfirmingCode] = useState(false);
   const [otpInput, setOtpInput] = useState('');
   const [verifiedEmail, setVerifiedEmail] = useState(false);
-  const [verifiedPhone, setVerifiedPhone] = useState(false);
   const [verificationToken, setVerificationToken] = useState<string | undefined>();
   const [verifyMessage, setVerifyMessage] = useState('');
 
   const strength = getPasswordStrength(password);
   const emailValid = EMAIL_RE.test(email.trim());
   const phoneValid = phone.trim().length > 0 && MOBILE_RE.test(phone.trim());
-  const hasVerifiedContact = verifiedEmail || verifiedPhone;
+  const hasVerifiedContact = verifiedEmail;
 
   const handleSendCode = async () => {
     setError('');
     setVerifyMessage('');
-    const target = verifyChannel === 'email' ? email.trim() : phone.trim();
-
-    if (verifyChannel === 'email' && !emailValid) {
+    const target = email.trim();
+    if (!emailValid) {
       setError('Please enter a valid email address before verifying.');
-      return;
-    }
-    if (verifyChannel === 'phone' && !phoneValid) {
-      setError('Please enter a valid 10-digit Indian mobile number (e.g. +91 98765 43210) before verifying.');
       return;
     }
 
@@ -62,21 +55,19 @@ export function RegisterPage() {
       setCodeSent(true);
       setOtpInput('');
       setVerifyMessage(
-        `A 6-digit verification code has been sent to ${target}. Check your ${
-          verifyChannel === 'email' ? 'inbox (or spam folder)' : 'SMS messages'
-        }.`
+        `A 6-digit verification code has been sent to ${target}. Check your inbox (or spam folder).`
       );
     } catch (err) {
       setCodeSent(false);
       if (err instanceof ApiError && err.status === 404) {
         setError(
-          'Backend endpoint POST /api/auth/verify-contact/send is not implemented yet. Ask your backend teammate to add SMTP/SMS OTP verification.'
+          'Backend endpoint POST /api/auth/verify-contact/send is not implemented yet. Ask your backend teammate to add SMTP OTP verification.'
         );
       } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError(
-          'Could not reach the backend verification service at /api/auth/verify-contact/send. Start FastAPI on port 8000 with SMTP/SMS configured.'
+          'Could not reach the backend verification service at /api/auth/verify-contact/send. Start FastAPI on port 8000 with SMTP configured.'
         );
       }
     } finally {
@@ -86,7 +77,7 @@ export function RegisterPage() {
 
   const handleVerifyOtp = async () => {
     setError('');
-    const target = verifyChannel === 'email' ? email.trim() : phone.trim();
+    const target = email.trim();
     if (!otpInput.trim()) {
       setError('Enter the 6-digit code sent to your email or mobile.');
       return;
@@ -99,13 +90,8 @@ export function RegisterPage() {
         setError('Invalid or expired verification code.');
         return;
       }
-      if (verifyChannel === 'email') {
-        setVerifiedEmail(true);
-        showToast('Email verified.');
-      } else {
-        setVerifiedPhone(true);
-        showToast('Mobile number verified.');
-      }
+      setVerifiedEmail(true);
+      showToast('Email verified.');
       setVerificationToken(res.verification_token);
       setCodeSent(false);
       setOtpInput('');
@@ -132,7 +118,7 @@ export function RegisterPage() {
       return;
     }
     if (!hasVerifiedContact) {
-      setError('Please verify your email address or mobile number before creating an account.');
+      setError('Please verify your email address before creating an account.');
       return;
     }
     if (password.length < 10) {
@@ -244,18 +230,12 @@ export function RegisterPage() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-medium text-text">Mobile number (optional)</span>
-                  {verifiedPhone && (
-                    <Badge tone="success">
-                      <CheckCircle2 className="w-3 h-3" /> Verified
-                    </Badge>
-                  )}
                 </div>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => {
                     setPhone(e.target.value);
-                    setVerifiedPhone(false);
                     setCodeSent(false);
                     setVerificationToken(undefined);
                   }}
@@ -265,52 +245,19 @@ export function RegisterPage() {
               </div>
             </div>
 
-            {/* Email / Mobile verification block */}
+            {/* Email verification block */}
             <div className="rounded-xl border border-border bg-slate-50 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-text flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-primary" /> Verify Email or Mobile
+                  <ShieldCheck className="w-4 h-4 text-primary" /> Verify Email
                 </span>
-                <div className="flex items-center gap-2 text-[12px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVerifyChannel('email');
-                      setCodeSent(false);
-                      setVerifyMessage('');
-                    }}
-                    className={`px-2.5 py-1 rounded-full font-medium cursor-pointer ${
-                      verifyChannel === 'email'
-                        ? 'bg-primary text-white'
-                        : 'bg-surface border border-border text-muted'
-                    }`}
-                  >
-                    Email
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!phone.trim()}
-                    onClick={() => {
-                      setVerifyChannel('phone');
-                      setCodeSent(false);
-                      setVerifyMessage('');
-                    }}
-                    className={`px-2.5 py-1 rounded-full font-medium cursor-pointer disabled:opacity-45 ${
-                      verifyChannel === 'phone'
-                        ? 'bg-primary text-white'
-                        : 'bg-surface border border-border text-muted'
-                    }`}
-                  >
-                    Mobile
-                  </button>
-                </div>
+                <span className="px-2.5 py-1 rounded-full bg-primary text-white text-[12px] font-medium">Email</span>
               </div>
 
-              {(verifyChannel === 'email' && verifiedEmail) ||
-              (verifyChannel === 'phone' && verifiedPhone) ? (
+              {verifiedEmail ? (
                 <p className="text-[12px] text-success font-medium flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  {verifyChannel === 'email' ? 'Email address verified.' : 'Mobile number verified.'}
+                  Email address verified.
                 </p>
               ) : (
                 <>
@@ -326,7 +273,7 @@ export function RegisterPage() {
                         ? 'Sending…'
                         : codeSent
                         ? 'Resend code'
-                        : `Send code to ${verifyChannel === 'email' ? 'email' : 'mobile'}`}
+                        : 'Send code to email'}
                     </Button>
                     {codeSent && (
                       <>

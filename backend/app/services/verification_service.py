@@ -1,10 +1,9 @@
-"""Short-lived registration contact verification (email and optional SMS)."""
+"""Short-lived registration email verification."""
 
 import secrets
 from datetime import UTC, datetime, timedelta
 from threading import Lock
 
-import httpx
 from fastapi import HTTPException
 
 from app.config import get_settings
@@ -24,7 +23,7 @@ def _key(channel: str, target: str) -> str:
 
 
 def send_code(channel: str, target: str) -> dict[str, str]:
-    if channel not in ("email", "phone"):
+    if channel != "email":
         raise HTTPException(status_code=400, detail="Invalid verification channel")
     target = target.strip()
     if not target:
@@ -32,35 +31,14 @@ def send_code(channel: str, target: str) -> dict[str, str]:
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     expires = datetime.now(UTC) + timedelta(minutes=10)
-    settings = get_settings()
 
-    if channel == "email":
-        result = EmailSmtpNotifier().send(
-            target,
-            "PRANA registration verification",
-            f"Your PRANA verification code is {code}. It expires in 10 minutes.",
-        )
-        if not result.ok:
-            raise HTTPException(status_code=503, detail="Email verification is unavailable")
-    else:
-        if not (
-            settings.ENABLE_TWILIO_SMS
-            and settings.TWILIO_ACCOUNT_SID
-            and settings.TWILIO_AUTH_TOKEN
-            and settings.TWILIO_FROM_NUMBER
-        ):
-            raise HTTPException(status_code=503, detail="SMS verification is unavailable")
-        try:
-            response = httpx.post(
-                f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_ACCOUNT_SID}/Messages.json",
-                auth=(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN),
-                data={"From": settings.TWILIO_FROM_NUMBER, "To": target, "Body": f"Your PRANA verification code is {code}."},
-                timeout=10,
-            )
-            if response.status_code >= 400:
-                raise HTTPException(status_code=503, detail="SMS verification is unavailable")
-        except httpx.HTTPError as exc:
-            raise HTTPException(status_code=503, detail="SMS verification is unavailable") from exc
+    result = EmailSmtpNotifier().send(
+        target,
+        "PRANA registration verification",
+        f"Your PRANA verification code is {code}. It expires in 10 minutes.",
+    )
+    if not result.ok:
+        raise HTTPException(status_code=503, detail="Email verification is unavailable")
 
     with _lock:
         _codes[_key(channel, target)] = (code, expires, target)

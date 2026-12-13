@@ -27,8 +27,6 @@ from app.security import encrypt_token, generate_opaque_token, hash_password, ha
 
 DEMO_ACCOUNTS = (
     ("demo.rohan@example.com", "Rohan Verma", date(1992, 3, 14), "O+", "Check blood sugar first"),
-    ("demo.neha@example.com", "Neha Kulkarni", date(1997, 8, 21), "A+", "May have a seizure without warning"),
-    ("demo.ananya@example.com", "Ananya Rao", date(2000, 12, 4), "unknown", ""),
 )
 
 
@@ -255,8 +253,6 @@ def main(reset: bool = False) -> None:
             user = ensure_user(db, email, full_name, dob)
             if email == "demo.rohan@example.com":
                 seed_rohan(db, user)
-            elif email == "demo.neha@example.com":
-                seed_neha(db, user)
         db.commit()
     finally:
         db.close()

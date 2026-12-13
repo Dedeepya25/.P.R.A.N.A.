@@ -52,9 +52,9 @@ export interface UserSettings {
 }
 
 export type DocumentType = 'prescription' | 'lab_report' | 'unknown';
-export type DocumentUploadType = 'auto' | 'prescription' | 'lab_report' | 'handwritten';
+export type DocumentUploadType = 'auto' | 'prescription' | 'lab_report';
 export type DocumentStatus = 'processing' | 'needs_review' | 'confirmed' | 'failed';
-export type OcrMethod = 'tesseract' | 'cloud_vision' | 'manual';
+export type OcrMethod = 'tesseract' | 'manual';
 
 export interface PrecheckIssue {
   code: 'blurry' | 'dark' | 'glare' | 'small' | 'cut_off' | 'skewed';
@@ -348,7 +348,6 @@ export interface EmergencyContact {
   relation: string;
   email: string;
   phone: string | null;
-  telegram_chat_id: string | null;
   position: number;
 }
 

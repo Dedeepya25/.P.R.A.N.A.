@@ -12,14 +12,12 @@ from app.models.emergency import AlertEvent, EmergencyContact, EmergencyProfile,
 from app.models.user import User
 from app.notifiers.base import AlertNotifier, NotificationResult
 from app.notifiers.email_smtp import EmailSmtpNotifier
-from app.notifiers.telegram import TelegramNotifier
 from app.schemas.emergency import ScanAlertResponse, TestAlertResponse
 from app.security import hash_token
 from app.services.audit_service import record_audit
 from app.services.emergency_service import _ensure_utc_iso, _split_first_and_initial
 
 _email_notifier: AlertNotifier = EmailSmtpNotifier()
-_telegram_notifier: AlertNotifier = TelegramNotifier()
 
 
 def _resolve_active_qr_and_user(db: Session, raw_token: str) -> tuple[QrToken, User] | None:
@@ -69,14 +67,9 @@ def _dispatch_to_contacts(
     body: str,
 ) -> tuple[str, list[dict[str, object]]]:
     results: list[NotificationResult] = []
-    settings = get_settings()
-
     for contact in contacts:
         email_res = _email_notifier.send(contact.email, subject, body)
         results.append(email_res)
-        if settings.TELEGRAM_BOT_TOKEN and contact.telegram_chat_id:
-            tg_res = _telegram_notifier.send(contact.telegram_chat_id, subject, body)
-            results.append(tg_res)
 
     ok_count = sum(1 for r in results if r.ok)
     if ok_count == len(results) and ok_count > 0:

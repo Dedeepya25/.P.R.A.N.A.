@@ -416,17 +416,11 @@ export function ReviewPage() {
         </div>
       </div>
 
-      {/* Handwritten or fallback banners */}
-      {isHandwritten && (
-        <div className="rounded-xl bg-warning-soft border border-amber-300 px-4 py-3 text-[13px] font-medium text-warning flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>Handwriting reading is less accurate. Please check every field.</span>
-        </div>
-      )}
-
+      {/* Manual-entry fallback banner */}
       {isFallbackManual && (
         <div className="rounded-xl bg-primary-soft border border-cyan-200 px-4 py-3 text-[13px] font-medium text-primary">
-          We couldn’t read the handwriting. Enter it here with the photo beside it.
+          We couldn’t read this document. PRANA supports clear printed English prescriptions and laboratory reports.
+          Enter the fields manually below.
         </div>
       )}
 

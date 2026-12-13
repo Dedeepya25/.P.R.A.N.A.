@@ -186,17 +186,6 @@ def run_ocr_pipeline(
     t0 = time.perf_counter()
     settings = get_settings()
 
-    if handwritten:
-        from app.ocr.handwriting import run_handwriting_ocr
-
-        return run_handwriting_ocr(
-            data,
-            filename=filename,
-            content_type=content_type,
-            requested_doc_type=requested_doc_type,
-            account_name=account_name,
-        )
-
     try:
         page_results, page_count, engine_version, warnings = _run_printed_pages(
             data,
